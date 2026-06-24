@@ -1,0 +1,950 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <!-- スマホでも全体がちっちゃく収まるように、表示の大きさをぎゅっとズームアウトします -->
+    <meta name="viewport" content="width=900, initial-scale=0.4">
+    <title>ビジネスチャットアプリ</title>
+    <!-- 別のパソコンやスマホと直接つながるための「PeerJS」ライブラリを読み込みます -->
+    <script src="https://cdn.jsdelivr.net/npm/peerjs@1.4.7/dist/peerjs.min.js"></script>
+    <style>
+        /* 画面全体の見た目の設定（暗めの背景で落ち着いた雰囲気にします） */
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            background-color: #f3f4f6; /* おちついたグレー */
+            margin: 0;
+            padding: 0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+        }
+
+        /* チャット画面全体の枠（コンテナ） */
+        .chat-container {
+            width: 90%;
+            max-width: 800px; /* 横幅を少し広げて見やすくします */
+            height: 600px; /* 縦も少し大きくします */
+            background-color: #ffffff;
+            border-radius: 8px; /* すこしシャープな角にします */
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08); /* 高級感のある影 */
+            display: flex;
+            overflow: hidden;
+            border: 1px solid #e5e7eb;
+        }
+
+        /* 左側のサイドバー（お仕事アプリ風のメニュー） */
+        .sidebar {
+            width: 200px;
+            background-color: #1f2937; /* 暗い色でかっこよくします */
+            color: #f3f4f6;
+            display: flex;
+            flex-direction: column;
+            padding: 15px;
+            box-sizing: border-box;
+        }
+
+        /* サイドバーの中のタイトル */
+        .sidebar-title {
+            font-size: 16px;
+            font-weight: bold;
+            margin-bottom: 20px;
+            color: #ffffff;
+            border-bottom: 1px solid #374151;
+            padding-bottom: 10px;
+        }
+
+        /* サイドバーの中のユーザー情報表示エリア */
+        .user-info {
+            font-size: 13px;
+            background-color: #374151;
+            padding: 10px;
+            border-radius: 4px;
+            margin-top: auto; /* 一番下に配置します */
+        }
+
+        /* 右側のメインチャットエリア */
+        .main-chat {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            background-color: #f9fafb;
+        }
+
+        /* チャットの一番上のタイトル部分 */
+        .chat-header {
+            background-color: #ffffff;
+            color: #111827;
+            padding: 15px 20px;
+            font-weight: 600;
+            border-bottom: 1px solid #e5e7eb;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        /* メッセージが表示されるエリア */
+        .chat-messages {
+            flex: 1;
+            padding: 20px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 15px; /* メッセージどうしの間隔をあけます */
+        }
+
+        /* メッセージ全体の箱（アイコンと中身を横並びにします） */
+        .message-row {
+            display: flex;
+            gap: 8px;
+            max-width: 70%;
+        }
+
+        /* 自分が送ったメッセージ全体の箱（右側に寄せます） */
+        .message-row.sent {
+            align-self: flex-end;
+            flex-direction: row-reverse; /* アイコンを右側に置きます */
+        }
+
+        /* 相手から届いたメッセージ全体の箱（左側に寄せます） */
+        .message-row.received {
+            align-self: flex-start;
+            flex-direction: row; /* アイコンを左側に置きます */
+        }
+
+        /* メッセージの横に表示する絵文字アイコン */
+        .message-avatar {
+            font-size: 24px;
+            width: 32px;
+            height: 32px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            background-color: #f3f4f6;
+            border-radius: 50%; /* まあるくします */
+            user-select: none;
+        }
+
+        /* メッセージの中身（名前、ふきだし、時間）を縦並びにする箱 */
+        .message-content {
+            display: flex;
+            flex-direction: column;
+        }
+
+        .message-row.sent .message-content {
+            align-items: flex-end;
+        }
+
+        .message-row.received .message-content {
+            align-items: flex-start;
+        }
+
+        /* メッセージの送信者の名前 */
+        .message-sender {
+            font-size: 11px;
+            color: #6b7280;
+            margin-bottom: 3px;
+            font-weight: 500;
+        }
+
+        /* メッセージのふきだし */
+        .message-bubble {
+            padding: 10px 14px;
+            border-radius: 8px;
+            font-size: 14px;
+            line-height: 1.4;
+            word-wrap: break-word;
+            position: relative;
+            box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+        }
+
+        /* 自分が送ったふきだし（落ち着いた青色） */
+        .message-row.sent .message-bubble {
+            background-color: #2563eb;
+            color: #ffffff;
+            border-top-right-radius: 0px; /* 右上の角だけ尖らせてスマートにします */
+        }
+
+        /* 相手から届いたふきだし（白色） */
+        .message-row.received .message-bubble {
+            background-color: #ffffff;
+            color: #1f2937;
+            border: 1px solid #e5e7eb;
+            border-top-left-radius: 0px; /* 左上の角だけ尖らせます */
+        }
+
+        /* メッセージの下に表示する時間 */
+        .message-time {
+            font-size: 10px;
+            color: #9ca3af;
+            margin-top: 4px;
+        }
+
+        /* 文字を入力するエリア */
+        .chat-input-area {
+            display: flex;
+            padding: 15px 20px;
+            background-color: #ffffff;
+            border-top: 1px solid #e5e7eb;
+            align-items: center;
+        }
+
+        /* 文字を入力するテキストボックス */
+        .chat-input {
+            flex: 1;
+            padding: 10px 14px;
+            border: 1px solid #d1d5db;
+            border-radius: 6px;
+            outline: none;
+            font-size: 14px;
+            transition: border-color 0.2s;
+        }
+
+        /* 入力欄にマウスがのったときやクリックしたとき */
+        .chat-input:focus {
+            border-color: #2563eb;
+        }
+
+        /* 送信ボタン */
+        .send-btn {
+            background-color: #2563eb;
+            color: white;
+            border: none;
+            padding: 10px 18px;
+            margin-left: 10px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 500;
+            transition: background-color 0.2s;
+        }
+
+        /* 送信ボタンにマウスをのせたとき */
+        .send-btn:hover {
+            background-color: #1d4ed8;
+        }
+
+        /* チャンネルリストの中のボタン（部屋の名前） */
+        .channel-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 6px 10px;
+            border-radius: 4px;
+            cursor: pointer;
+            transition: background-color 0.2s, color 0.2s;
+            user-select: none;
+        }
+        /* 部屋にマウスをのせたとき */
+        .channel-item:hover {
+            background-color: #374151;
+            color: #ffffff;
+        }
+        /* 今選んでいる部屋 */
+        .channel-item.active {
+            background-color: #2563eb;
+            color: #ffffff;
+            font-weight: bold;
+        }
+
+        /* 部屋を消すためのバツボタン */
+        .delete-channel-btn {
+            font-size: 11px;
+            color: #9ca3af;
+            background: none;
+            border: none;
+            cursor: pointer;
+            padding: 2px 5px;
+            border-radius: 3px;
+            line-height: 1;
+            transition: background-color 0.2s, color 0.2s;
+        }
+        /* 削除ボタンにマウスをのせたとき */
+        .delete-channel-btn:hover {
+            background-color: #ef4444;
+            color: white;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- チャット全体の入れ物（左右に分割します） -->
+    <div class="chat-container">
+        
+        <!-- 左側の黒いサイドバー -->
+        <div class="sidebar">
+            <div class="sidebar-title">ワークスペース</div>
+            
+            <!-- チャンネルのリストを表示する場所 -->
+            <div id="channel-list" style="display: flex; flex-direction: column; gap: 8px; font-size: 13px; color: #9ca3af; margin-bottom: 20px;">
+                <!-- ここに部屋の一覧が表示されるよ -->
+            </div>
+            
+            <!-- 新しいチャンネルを追加するボタン -->
+            <button id="add-channel-btn" style="width: 100%; margin-bottom: 20px; padding: 6px; background-color: #374151; color: white; border: none; border-radius: 4px; font-size: 12px; cursor: pointer; transition: background-color 0.2s;">➕ チャンネルを追加</button>
+            
+            <!-- 別のパソコンやスマホとつなぐエリア -->
+            <div style="background-color: #374151; padding: 10px; border-radius: 4px; font-size: 12px; margin-bottom: 20px;">
+                <div style="font-weight: bold; color: #ffffff; margin-bottom: 5px;">📱 遠くとつなぐ</div>
+                <div style="color: #9ca3af; margin-bottom: 5px;">あなたのID: <span id="my-peer-id" style="color: #34d399; font-weight: bold; word-break: break-all;">読み込み中...</span></div>
+                <input type="text" id="peer-id-input" style="width: 100%; padding: 6px; border-radius: 4px; border: 1px solid #4b5563; background-color: #1f2937; color: white; margin-bottom: 5px; box-sizing: border-box;" placeholder="相手のIDを入力...">
+                <button id="connect-btn" style="width: 100%; padding: 6px; background-color: #2563eb; color: white; border: none; border-radius: 4px; cursor: pointer; font-weight: bold; transition: background-color 0.2s;">つなぐ</button>
+                <div id="connection-status" style="color: #9ca3af; margin-top: 5px; font-size: 11px;">準備中...</div>
+            </div>
+            
+            <!-- あなたの名前とアイコンを表示・変更するエリア -->
+            <div class="user-info">
+                <div>あなたのアカウント</div>
+                <div style="display: flex; gap: 5px; margin-top: 5px;">
+                    <!-- 絵文字アイコンを選ぶメニュー（指定された動物や生き物たちの絵文字です） -->
+                    <select id="my-avatar-select" style="padding: 6px; border-radius: 4px; border: 1px solid #4b5563; background-color: #1f2937; color: white; outline: none; font-size: 16px; cursor: pointer;">
+                        <option value="🐶">🐶</option>
+                        <option value="🐱">🐱</option>
+                        <option value="🐧">🐧</option>
+                        <option value="👽">👽</option>
+                        <option value="🐍">🐍</option>
+                        <option value="🐑">🐑</option>
+                        <option value="🐎">🐎</option>
+                        <option value="🐯">🐯</option>
+                        <option value="🦉">🦉</option>
+                        <option value="🐣">🐣</option>
+                        <option value="🐔">🐔</option>
+                        <option value="🐦">🐦</option>
+                    </select>
+                    <!-- 自分で名前を書き換えられるボックスです -->
+                    <input type="text" id="my-name-input" style="flex: 1; padding: 6px; border-radius: 4px; border: 1px solid #4b5563; background-color: #1f2937; color: #34d399; font-weight: bold; box-sizing: border-box; min-width: 0; outline: none;" placeholder="名前を入力...">
+                </div>
+                <!-- 履歴を消去するボタンを追加します -->
+                <button id="clear-btn" style="width: 100%; margin-top: 10px; padding: 6px; background-color: #ef4444; color: white; border: none; border-radius: 4px; font-size: 12px; cursor: pointer; transition: background-color 0.2s;">履歴をクリア</button>
+            </div>
+        </div>
+
+        <!-- 右側の白いメインチャット画面 -->
+        <div class="main-chat">
+            <!-- チャットの上の見出し -->
+            <div class="chat-header">
+                <span id="current-channel-name"># メインチャンネル</span>
+                <span style="font-size: 12px; color: #6b7280; font-weight: normal;">複数タブで動くよ</span>
+            </div>
+            
+            <!-- メッセージが表示される場所 -->
+            <div id="messages" class="chat-messages">
+            </div>
+            
+            <!-- 文字を入力して送る場所 -->
+            <div class="chat-input-area">
+                <input type="text" id="message-input" class="chat-input" placeholder="メッセージを入力してください...">
+                <button id="send-button" class="send-btn">送信</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // 画面の部品を見つけて、プログラムで使えるようにするよ
+        const sendButton = document.getElementById('send-button');
+        const messageInput = document.getElementById('message-input');
+        const messagesContainer = document.getElementById('messages');
+        const myNameInput = document.getElementById('my-name-input');
+        const myAvatarSelect = document.getElementById('my-avatar-select');
+        const clearButton = document.getElementById('clear-btn');
+        const addChannelButton = document.getElementById('add-channel-btn');
+        const channelListContainer = document.getElementById('channel-list');
+        const currentChannelNameDisplay = document.getElementById('current-channel-name');
+
+        // 指定された絵文字のリストです
+        const avatarList = ['🐶', '🐱', '🐧', '👽', '🐍', '🐑', '🐎', '🐯', '🦉', '🐣', '🐔', '🐦'];
+
+        // --- 1. アカウントの情報を「ひきだし（localStorage）」からロードするよ ---
+        let myName = '';
+        try {
+            myName = localStorage.getItem('chat_my_name');
+        } catch (e) {
+            console.log('ローカルストレージが使えないよ:', e);
+        }
+        if (!myName) {
+            myName = 'ユーザー_' + Math.floor(Math.random() * 1000);
+            try { localStorage.setItem('chat_my_name', myName); } catch (e) {}
+        }
+        myNameInput.value = myName;
+
+        let myAvatar = '';
+        try {
+            myAvatar = localStorage.getItem('chat_my_avatar');
+        } catch (e) {
+            console.log(e);
+        }
+        if (!myAvatar) {
+            myAvatar = avatarList[Math.floor(Math.random() * avatarList.length)];
+            try { localStorage.setItem('chat_my_avatar', myAvatar); } catch (e) {}
+        }
+        myAvatarSelect.value = myAvatar;
+
+        // --- 2. チャンネル（チャットする部屋）の情報をロードするよ ---
+        let channels = [{ id: 'main', name: 'メインチャンネル' }];
+        try {
+            const savedChannels = JSON.parse(localStorage.getItem('chat_channels'));
+            if (Array.isArray(savedChannels) && savedChannels.length >= 0) {
+                channels = savedChannels;
+            }
+        } catch (e) {
+            console.log(e);
+        }
+
+        let currentChannelId = 'main';
+        try {
+            const savedCurrent = localStorage.getItem('chat_current_channel');
+            if (savedCurrent !== null) {
+                currentChannelId = savedCurrent;
+            }
+        } catch (e) {
+            console.log(e);
+        }
+
+        // --- 3. メッセージ履歴の配列を「ひきだし」からロードするよ ---
+        let chatHistory = [];
+        try {
+            const savedHistory = JSON.parse(localStorage.getItem('chat_history'));
+            if (Array.isArray(savedHistory)) {
+                chatHistory = savedHistory;
+            }
+        } catch (e) {
+            console.log(e);
+        }
+
+        // 名前入力欄の中身が書き換えられたときに、名前を更新して保存するルール
+        myNameInput.addEventListener('input', () => {
+            const inputVal = myNameInput.value.trim();
+            if (inputVal !== '') {
+                myName = inputVal;
+            } else {
+                myName = 'ななし';
+            }
+            try { localStorage.setItem('chat_my_name', myName); } catch (e) {}
+        });
+
+        // 絵文字メニューが変えられたときに、自分のアイコンを更新して保存するルール
+        myAvatarSelect.addEventListener('change', () => {
+            myAvatar = myAvatarSelect.value;
+            try { localStorage.setItem('chat_my_avatar', myAvatar); } catch (e) {}
+        });
+
+        // タブとタブをつなぐ「糸電話（いとでんわ）」の線を作ります
+        const chatChannel = new BroadcastChannel('chat_channel');
+
+        // 「ポロン！」という音を鳴らすルール
+        function playSound() {
+            try {
+                const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                
+                const osc1 = audioCtx.createOscillator();
+                const gain1 = audioCtx.createGain();
+                osc1.connect(gain1);
+                gain1.connect(audioCtx.destination);
+                
+                osc1.type = 'sine';
+                osc1.frequency.setValueAtTime(523.25, audioCtx.currentTime);
+                gain1.gain.setValueAtTime(0.05, audioCtx.currentTime);
+                gain1.gain.exponentialRampToValueAtTime(0.00001, audioCtx.currentTime + 0.1);
+                
+                osc1.start(audioCtx.currentTime);
+                osc1.stop(audioCtx.currentTime + 0.1);
+
+                setTimeout(() => {
+                    const osc2 = audioCtx.createOscillator();
+                    const gain2 = audioCtx.createGain();
+                    osc2.connect(gain2);
+                    gain2.connect(audioCtx.destination);
+                    
+                    osc2.type = 'sine';
+                    osc2.frequency.setValueAtTime(659.25, audioCtx.currentTime);
+                    gain2.gain.setValueAtTime(0.05, audioCtx.currentTime);
+                    gain2.gain.exponentialRampToValueAtTime(0.00001, audioCtx.currentTime + 0.15);
+                    
+                    osc2.start(audioCtx.currentTime);
+                    osc2.stop(audioCtx.currentTime + 0.15);
+                }, 80);
+            } catch (e) {
+                console.log('音がならせなかったよ:', e);
+            }
+        }
+
+        // 今の時間を「12:34」のような文字にするルール
+        function getNowTime() {
+            const now = new Date();
+            const hours = String(now.getHours()).padStart(2, '0');
+            const minutes = String(now.getMinutes()).padStart(2, '0');
+            return hours + ':' + minutes;
+        }
+
+        // 画面にメッセージを新しく追加するルール
+        function addMessage(text, isSent, senderName, timeString, avatarEmoji) {
+            const rowElement = document.createElement('div');
+            rowElement.classList.add('message-row');
+            
+            if (isSent) {
+                rowElement.classList.add('sent');
+            } else {
+                rowElement.classList.add('received');
+            }
+
+            const avatarElement = document.createElement('div');
+            avatarElement.classList.add('message-avatar');
+            avatarElement.innerText = avatarEmoji || '🐶';
+
+            const contentElement = document.createElement('div');
+            contentElement.classList.add('message-content');
+
+            const senderElement = document.createElement('div');
+            senderElement.classList.add('message-sender');
+            senderElement.innerText = senderName;
+
+            const bubbleElement = document.createElement('div');
+            bubbleElement.classList.add('message-bubble');
+            bubbleElement.innerText = text;
+
+            const timeElement = document.createElement('div');
+            timeElement.classList.add('message-time');
+            timeElement.innerText = timeString;
+
+            contentElement.appendChild(senderElement);
+            contentElement.appendChild(bubbleElement);
+            contentElement.appendChild(timeElement);
+            
+            rowElement.appendChild(avatarElement);
+            rowElement.appendChild(contentElement);
+            
+            messagesContainer.appendChild(rowElement);
+
+            messagesContainer.scrollTop = messagesContainer.scrollHeight;
+        }
+
+        // --- 4. 部屋のリスト（サイドバー）を表示するルール ---
+        function renderChannels() {
+            channelListContainer.innerHTML = '';
+            
+            if (channels.length === 0) {
+                currentChannelId = '';
+                try { localStorage.setItem('chat_current_channel', ''); } catch(e){}
+                currentChannelNameDisplay.innerText = 'お部屋がありません';
+                messageInput.disabled = true;
+                sendButton.disabled = true;
+                messageInput.placeholder = 'チャンネルを追加してください...';
+                return;
+            }
+
+            // 部屋があるなら、入力欄を使えるようにします
+            messageInput.disabled = false;
+            sendButton.disabled = false;
+            messageInput.placeholder = 'メッセージを入力してください...';
+
+            // もし現在のチャンネルが空、または存在しないなら最初のチャンネルを選択します
+            if (currentChannelId === '' || !channels.find(ch => ch.id === currentChannelId)) {
+                currentChannelId = channels[0].id;
+                try { localStorage.setItem('chat_current_channel', currentChannelId); } catch(e){}
+            }
+
+            channels.forEach(ch => {
+                const div = document.createElement('div');
+                div.classList.add('channel-item');
+                if (ch.id === currentChannelId) {
+                    div.classList.add('active');
+                    currentChannelNameDisplay.innerText = '# ' + ch.name;
+                }
+                
+                // チャンネル名
+                const nameSpan = document.createElement('span');
+                nameSpan.innerText = '# ' + ch.name;
+                div.appendChild(nameSpan);
+
+                // 全てのチャンネル（メインチャンネル含む）に「×」ボタンを表示します！
+                const delBtn = document.createElement('button');
+                delBtn.classList.add('delete-channel-btn');
+                delBtn.innerText = '×';
+                delBtn.title = 'このチャンネルを消す';
+                
+                // ×ボタンが押されたときのルール
+                delBtn.addEventListener('click', (event) => {
+                    event.stopPropagation(); // 部屋の切り替えイベントをストップします
+                    if (confirm(`「# ${ch.name}」を消してもいいですか？\n（この部屋のメッセージも消えます）`)) {
+                        deleteChannel(ch.id);
+                    }
+                });
+                div.appendChild(delBtn);
+
+                // 部屋をクリックしたときに、その部屋に切り替えます
+                div.addEventListener('click', () => {
+                    currentChannelId = ch.id;
+                    try { localStorage.setItem('chat_current_channel', currentChannelId); } catch(e){}
+                    renderChannels();
+                    loadHistory(); // その部屋のおしゃべり履歴を表示します
+                });
+                channelListContainer.appendChild(div);
+            });
+        }
+
+        // 部屋（チャンネル）を消去するルール
+        function deleteChannel(channelId) {
+            // 1. チャンネル一覧から削除します
+            channels = channels.filter(ch => ch.id !== channelId);
+            try { localStorage.setItem('chat_channels', JSON.stringify(channels)); } catch(e){}
+
+            // 2. その部屋のメッセージ履歴も消去します
+            chatHistory = chatHistory.filter(msg => msg.channelId !== channelId);
+            try { localStorage.setItem('chat_history', JSON.stringify(chatHistory)); } catch(e){}
+
+            // 3. もし消した部屋をいま開いていたら、残りの最初の部屋にするか、空っぽにします
+            if (currentChannelId === channelId) {
+                if (channels.length > 0) {
+                    currentChannelId = channels[0].id;
+                } else {
+                    currentChannelId = '';
+                }
+                try { localStorage.setItem('chat_current_channel', currentChannelId); } catch(e){}
+            }
+
+            const deleteData = {
+                type: 'delete_channel',
+                id: channelId
+            };
+
+            // 4. 糸電話で、同じパソコンの別のタブにも「この部屋が消えたよ」と知らせます
+            chatChannel.postMessage(deleteData);
+
+            // つながっている別のパソコンやスマホにも部屋が消えたことを教えます！
+            connections.forEach(conn => {
+                if (conn.open) {
+                    conn.send(deleteData);
+                }
+            });
+
+            renderChannels();
+            loadHistory();
+        }
+
+        // --- 5. 「ひきだし」から選んだ部屋の履歴だけを表示するルール ---
+        function loadHistory() {
+            messagesContainer.innerHTML = ''; // 画面を一度まっさらにします
+            
+            if (currentChannelId === '') {
+                messagesContainer.innerHTML = '<div style="color: #9ca3af; text-align: center; margin-top: 50px;">おしゃべりする部屋がありません。<br>左下のボタンから新しい部屋を作ってね！</div>';
+                return;
+            }
+
+            chatHistory.forEach(data => {
+                // メッセージが、今開いている部屋（currentChannelId）のものだけを画面に出します
+                if (data.channelId === currentChannelId) {
+                    const isSent = (data.sender === myName);
+                    addMessage(data.text, isSent, data.sender, data.time, data.avatar);
+                }
+            });
+        }
+
+        // 履歴を「ひきだし」に新しく追加して保存するルール
+        function saveMessage(channelId, text, sender, avatar, time) {
+            chatHistory.push({
+                channelId: channelId,
+                sender: sender,
+                avatar: avatar,
+                text: text,
+                time: time
+            });
+            try { localStorage.setItem('chat_history', JSON.stringify(chatHistory)); } catch(e){}
+        }
+
+        // 最初の一歩として、部屋リストと履歴を読み込みます
+        renderChannels();
+        loadHistory();
+
+        // 「送信ボタン」がクリックされたときの動きのルール
+        sendButton.addEventListener('click', () => {
+            const text = messageInput.value.trim();
+            
+            if (currentChannelId !== '' && text !== '') {
+                const nowTime = getNowTime();
+
+                // 1. 自分の画面に追加します
+                addMessage(text, true, myName, nowTime, myAvatar);
+
+                // 2. 「ひきだし」にどの部屋で送ったかも含めて保存します
+                saveMessage(currentChannelId, text, myName, myAvatar, nowTime);
+
+                // 3. 糸電話を使って、同じパソコンの別のタブに「名前・アイコン・本文・時間」をまとめて送ります！
+                const messageData = {
+                    type: 'chat',
+                    channelId: currentChannelId,
+                    sender: myName,
+                    avatar: myAvatar,
+                    text: text,
+                    time: nowTime
+                };
+                chatChannel.postMessage(messageData);
+
+                // 4. つながっている別のパソコンやスマホにもメッセージを送ります！
+                connections.forEach(conn => {
+                    if (conn.open) {
+                        conn.send(messageData);
+                    }
+                });
+
+                playSound();
+
+                messageInput.value = '';
+            }
+        });
+
+        // 糸電話の向こう（別のタブ）からメッセージや命令が届いたときのルール
+        chatChannel.onmessage = (event) => {
+            const data = event.data;
+            
+            // チャットメッセージが届いたとき
+            if (data.type === 'chat') {
+                // 1. 届いた部屋の履歴として保存します
+                saveMessage(data.channelId, data.text, data.sender, data.avatar, data.time);
+                
+                // 2. もし今同じ部屋を開いていたら、自分の画面にも追加します
+                if (data.channelId === currentChannelId) {
+                    addMessage(data.text, false, data.sender, data.time, data.avatar);
+                    playSound();
+                }
+            }
+            // 別のタブから「履歴を全部クリアしたよ」という命令がきたとき
+            else if (data.type === 'clear') {
+                chatHistory = [];
+                messagesContainer.innerHTML = '';
+                loadHistory();
+            }
+            // 別のタブで「新しい部屋が作られたよ」という連絡がきたとき
+            else if (data.type === 'add_channel') {
+                if (!channels.find(ch => ch.id === data.id)) {
+                    channels.push({ id: data.id, name: data.name });
+                    try { localStorage.setItem('chat_channels', JSON.stringify(channels)); } catch(e){}
+                    renderChannels();
+                }
+            }
+            // 別のタブで「部屋が削除されたよ」という連絡がきたとき
+            else if (data.type === 'delete_channel') {
+                channels = channels.filter(ch => ch.id !== data.id);
+                try { localStorage.setItem('chat_channels', JSON.stringify(channels)); } catch(e){}
+                
+                chatHistory = chatHistory.filter(msg => msg.channelId !== data.id);
+                try { localStorage.setItem('chat_history', JSON.stringify(chatHistory)); } catch(e){}
+
+                if (currentChannelId === data.id) {
+                    if (channels.length > 0) {
+                        currentChannelId = channels[0].id;
+                    } else {
+                        currentChannelId = '';
+                    }
+                    try { localStorage.setItem('chat_current_channel', currentChannelId); } catch(e){}
+                }
+
+                renderChannels();
+                loadHistory();
+            }
+        };
+
+        // 「チャンネルを追加」ボタンが押されたときのルール
+        addChannelButton.addEventListener('click', () => {
+            const newName = prompt('新しいチャットルームの名前を入力してね！');
+            if (newName && newName.trim() !== '') {
+                const newId = 'ch_' + Date.now();
+                channels.push({ id: newId, name: newName.trim() });
+                try { localStorage.setItem('chat_channels', JSON.stringify(channels)); } catch(e){}
+                
+                const channelData = {
+                    type: 'add_channel',
+                    id: newId,
+                    name: newName.trim()
+                };
+                chatChannel.postMessage(channelData);
+
+                // つながっている別のパソコンやスマホにも新しい部屋を教えてあげます！
+                connections.forEach(conn => {
+                    if (conn.open) {
+                        conn.send(channelData);
+                    }
+                });
+
+                currentChannelId = newId;
+                try { localStorage.setItem('chat_current_channel', currentChannelId); } catch(e){}
+                
+                renderChannels();
+                loadHistory();
+            }
+        });
+
+        // 「履歴をクリア」ボタンが押されたときのルール
+        clearButton.addEventListener('click', () => {
+            if (confirm('チャットの履歴をぜんぶ消してもいいですか？（すべての部屋の履歴が消えます）')) {
+                chatHistory = [];
+                try { localStorage.removeItem('chat_history'); } catch(e){}
+                
+                const clearData = { type: 'clear' };
+                chatChannel.postMessage(clearData);
+
+                // つながっている別のパソコンやスマホにも履歴を消すように教えます！
+                connections.forEach(conn => {
+                    if (conn.open) {
+                        conn.send(clearData);
+                    }
+                });
+
+                loadHistory();
+            }
+        });
+
+        // キーボードの「Enterキー」が押されたときも、送信ボタンを押したのと同じにします
+        messageInput.addEventListener('keypress', (event) => {
+            if (event.key === 'Enter') {
+                sendButton.click();
+            }
+        });
+
+        // --- 6. 別のパソコンやスマホと通信するための「Peer」の準備 ---
+        let peer = null;
+        let connections = []; // つながっている相手のリスト
+
+        // Peerの初期化（しょきか）を行うルール
+        function initPeer() {
+            // あなたのパソコンやスマホ用の、かんたんな4ケタの数字のIDを作ります（1000から9999まで）
+            const randomId = String(Math.floor(1000 + Math.random() * 9000));
+            
+            // PeerJSオブジェクトを作ります
+            peer = new Peer(randomId, {
+                debug: 1
+            });
+
+            // 自分のIDが準備できたら、画面に表示します
+            peer.on('open', (id) => {
+                document.getElementById('my-peer-id').innerText = id;
+                document.getElementById('connection-status').innerText = '準備OK！相手にIDを教えてね。';
+            });
+
+            // 相手から接続が来たときのルール
+            peer.on('connection', (conn) => {
+                setupConnection(conn);
+            });
+
+            // 何かエラーが起きたときのルール
+            peer.on('error', (err) => {
+                console.error('通信エラー:', err);
+                document.getElementById('connection-status').innerText = 'エラーが起きたよ。もう一度試してね。';
+            });
+        }
+
+        // 接続したときのやり取りを設定するルール
+        function setupConnection(conn) {
+            // すでに同じ相手とつながっている場合は、何もしません
+            if (connections.find(c => c.peer === conn.peer)) {
+                return;
+            }
+
+            // つながったときのルール
+            conn.on('open', () => {
+                connections.push(conn);
+                document.getElementById('connection-status').innerText = 'つながったよ！お話ししてみよう！';
+                
+                // お互いに最新の部屋リスト（channels）を合わせるため、部屋の情報を送ります
+                channels.forEach(ch => {
+                    conn.send({
+                        type: 'add_channel',
+                        id: ch.id,
+                        name: ch.name
+                    });
+                });
+            });
+
+            // 相手からデータ（メッセージや部屋の命令）が届いたときのルール
+            conn.on('data', (data) => {
+                // メッセージが届いたとき
+                if (data.type === 'chat') {
+                    saveMessage(data.channelId, data.text, data.sender, data.avatar, data.time);
+                    
+                    // 今開いている部屋のメッセージなら画面に出します
+                    if (data.channelId === currentChannelId) {
+                        addMessage(data.text, false, data.sender, data.time, data.avatar);
+                        playSound();
+                    }
+                    
+                    // 同じパソコンの別タブにも知らせます
+                    chatChannel.postMessage(data);
+                } 
+                // 新しい部屋が作られたとき
+                else if (data.type === 'add_channel') {
+                    if (!channels.find(ch => ch.id === data.id)) {
+                        channels.push({ id: data.id, name: data.name });
+                        try { localStorage.setItem('chat_channels', JSON.stringify(channels)); } catch(e){}
+                        renderChannels();
+                        chatChannel.postMessage(data);
+                    }
+                } 
+                // 部屋が消されたとき
+                else if (data.type === 'delete_channel') {
+                    channels = channels.filter(ch => ch.id !== data.id);
+                    try { localStorage.setItem('chat_channels', JSON.stringify(channels)); } catch(e){}
+                    
+                    chatHistory = chatHistory.filter(msg => msg.channelId !== data.id);
+                    try { localStorage.setItem('chat_history', JSON.stringify(chatHistory)); } catch(e){}
+
+                    if (currentChannelId === data.id) {
+                        if (channels.length > 0) {
+                            currentChannelId = channels[0].id;
+                        } else {
+                            currentChannelId = '';
+                        }
+                        try { localStorage.setItem('chat_current_channel', currentChannelId); } catch(e){}
+                    }
+                    renderChannels();
+                    loadHistory();
+                    chatChannel.postMessage(data);
+                } 
+                // 履歴がクリアされたとき
+                else if (data.type === 'clear') {
+                    chatHistory = [];
+                    try { localStorage.removeItem('chat_history'); } catch(e){}
+                    loadHistory();
+                    chatChannel.postMessage(data);
+                }
+            });
+
+            // つながりが切れたときのルール
+            conn.on('close', () => {
+                connections = connections.filter(c => c.peer !== conn.peer);
+                if (connections.length === 0) {
+                    document.getElementById('connection-status').innerText = 'だれともつながっていません。';
+                } else {
+                    document.getElementById('connection-status').innerText = 'だれかとつながっています！';
+                }
+            });
+
+            // エラーでつながらなくなったときのルール
+            conn.on('error', (err) => {
+                console.error('通信切断エラー:', err);
+                connections = connections.filter(c => c.peer !== conn.peer);
+                document.getElementById('connection-status').innerText = '接続エラーが起きたよ。';
+            });
+        }
+
+        // 「つなぐ」ボタンが押されたときのルール
+        document.getElementById('connect-btn').addEventListener('click', () => {
+            const targetId = document.getElementById('peer-id-input').value.trim();
+            if (targetId === '') {
+                alert('相手のIDを入力してね！');
+                return;
+            }
+            if (targetId === peer.id) {
+                alert('自分自身のIDにはつなげられないよ！');
+                return;
+            }
+            
+            document.getElementById('connection-status').innerText = 'つなぎ中...';
+            // 相手につなぎにいきます
+            const conn = peer.connect(targetId);
+            setupConnection(conn);
+        });
+
+        // ページを読み込んだら、すぐにPeerを始めます
+        initPeer();
+    </script>
+</body>
+</html>
